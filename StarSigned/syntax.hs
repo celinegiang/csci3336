@@ -45,11 +45,8 @@ import Data.List (intercalate)
         | <sign> . <identifier>
         | <identifier> . <planet> . <identifier>
 
--- Sign values: any sign can store any number of named values,
---   e.g.  let Aries.luck = 3
--- Reading one that was never set gives 0.
---   Aries.luck          the value stored for Aries
---   celine.sun.luck     look up Celine's sun sign, then that sign's luck
+-- Sign values: let Aries.luck = 3 (unset values are 0).
+-- celine.sun.luck = the luck of Celine's sun sign.
 
 -- Rules (with optional otherwise)
 
@@ -114,19 +111,16 @@ import Data.List (intercalate)
 <symbol> -> . | , | ! | ? | ' | - | :
 
 Precedence (weakest to strongest): or, and, not.
-Every rule and loop ends with "end", so it is always clear
-where a block stops (this avoids the "dangling else" problem).
+Rules and loops end with "end" so it's clear where each block stops.
 
 -}
 
 -- ABSTRACT SYNTAX TREE (AST)
 
--- type gives an existing type a new name (no new constructors).
--- A program is just a list of statements; this replaces the
--- recursive <program> rule in the grammar.
+-- A program is a list of statements (type = a new name for an existing type).
 type Program = [Stmt]
 
--- Names of charts, variables and loop variables are Strings.
+-- Names of charts and variables.
 type Var = String
 
 -- Planetary placements
@@ -142,7 +136,7 @@ data Sign
     | Leo | Virgo | Libra | Scorpio
     | Sagittarius | Capricorn
     | Aquarius | Pisces
-    deriving (Eq, Show)   -- sign names are already spelled the same as in the language
+    deriving (Eq, Show)   -- derived: sign names already match the language
 
 -- Four astrological elements
 data Element
@@ -152,7 +146,7 @@ data Element
     | Water
     deriving (Eq)
 
--- A planetary placement is just a pair: (Sun, Gemini) = "sun in Gemini"
+-- A placement is a pair: (Sun, Aquarius) = "sun in Aquarius"
 type Placement = (Planet, Sign)
 
 -- What two placements can share
@@ -195,10 +189,8 @@ data SayPart
     | Value Var          -- score  (or a loop variable like friend)
     deriving (Eq)
 
--- Program statements: one constructor per kind of statement.
--- A block (<block> in the grammar) is just a list [Stmt], so a block
--- can contain any statement, including another when or loop.
--- The two kinds of when match the two alternatives of <rule>.
+-- Program statements, one constructor each.
+-- A block is a list [Stmt], so blocks can hold any statement.
 data Stmt
     = ChartDeclaration Var [Placement]             -- chart celine { ... }
     | UpdateChart Var [Placement]                  -- update celine { ... }
@@ -213,13 +205,7 @@ data Stmt
     | Print Var                                    -- print score
     deriving (Eq)
 
--- SHOW INSTANCES
---
--- These print the AST back in StarScript syntax (the pretty printer).
--- Each one is "the grammar in reverse": print the keywords back around
--- the stored values. Planet and Element need lowercase words, so they
--- get custom instances. Sign uses the derived Show above because its
--- constructor names are already spelled the same as in the language.
+-- SHOW INSTANCES: print the AST back in StarScript syntax.
 
 instance Show Planet where
     show Sun = "sun"
@@ -236,8 +222,6 @@ instance Show Property where
     show SameElement = "element"
     show SameSign = "sign"
 
--- Expressions: "Plus" prints back as "+", etc.
--- show on an Int turns 3 into "3".
 instance Show Expr where
     show (Num n) = show n
     show (Var x) = x
@@ -255,10 +239,8 @@ instance Show CompareOp where
 instance Show Condition where
     show c = showCond 0 c
 
--- showCond level c prints condition c.
--- level says what c is sitting inside of:
---   0 = nothing, 1 = an "or", 2 = an "and", 3 = a "not"
--- Parentheses are added only when they are needed to keep the meaning.
+-- level = what c sits inside (0 nothing, 1 or, 2 and, 3 not).
+-- Parentheses are added only when needed to keep the meaning.
 showCond :: Int -> Condition -> String
 showCond level (Or c1 c2) =
     addParens (level > 1) (showCond 1 c1 ++ " or " ++ showCond 2 c2)
@@ -280,8 +262,7 @@ addParens :: Bool -> String -> String
 addParens True s = "(" ++ s ++ ")"
 addParens False s = s
 
--- \" is a quotation mark inside a Haskell string,
--- so text parts print with quotes around them.
+-- \" puts a quotation mark inside a string.
 instance Show SayPart where
     show (Text s) = "\"" ++ s ++ "\""
     show (Value x) = x
@@ -289,11 +270,7 @@ instance Show SayPart where
 instance Show Stmt where
     show s = showStmt 0 s
 
--- showStmt depth s prints statement s.
--- depth says how many blocks deep s is, so it can be indented
--- (4 spaces per level). When a statement prints its block, it calls
--- showBlock with depth + 1, so nested code moves further right.
--- \n is a newline.
+-- depth = how many blocks deep (4 spaces each); blocks use depth + 1.
 showStmt :: Int -> Stmt -> String
 showStmt depth (ChartDeclaration name ps) =
     indent depth ++ "chart " ++ name ++ " {\n"
@@ -325,7 +302,7 @@ showStmt depth (Add e x) =
     indent depth ++ "add " ++ show e ++ " to " ++ x
 showStmt depth (Subtract e x) =
     indent depth ++ "subtract " ++ show e ++ " from " ++ x
--- unwords joins a list of strings with spaces: ["a","b"] -> "a b"
+-- unwords joins strings with spaces.
 showStmt depth (Say parts) =
     indent depth ++ "say " ++ unwords (map show parts)
 showStmt depth (Print x) =
@@ -334,26 +311,19 @@ showStmt depth (Print x) =
 
 -- HELPER FUNCTIONS
 
--- replicate n x makes a list of n copies of x.
--- A list of characters is a String, so replicate 8 ' ' is 8 spaces.
+-- replicate 8 ' ' = 8 spaces.
 indent :: Int -> String
 indent depth = replicate (4 * depth) ' '
 
--- Print every statement in a block, one per line.
---   map (showStmt depth) stmts   turns each statement into a string
---   intercalate "\n"             joins them with newlines between
---                                (none after the last one)
+-- Show each statement (map), then join them with newlines (intercalate).
 showBlock :: Int -> [Stmt] -> String
 showBlock depth stmts = intercalate "\n" (map (showStmt depth) stmts)
 
--- (planet, sign) takes the pair apart into its two pieces.
 printPlacement :: Int -> Placement -> String
 printPlacement depth (planet, sign) =
     indent depth ++ show planet ++ " in " ++ show sign
 
--- Print a whole program with a blank line between statements.
--- The type is IO () because putStrLn actually prints to the screen
--- (an action), instead of returning a String like the functions above.
+-- Print a program; IO () because putStrLn prints to the screen.
 printProgram :: Program -> IO ()
 printProgram p =
     putStrLn (intercalate "\n\n" (map show p))

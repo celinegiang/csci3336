@@ -1,0 +1,14 @@
+# Tells the Haskell extension (HLS) where each project's modules live,
+# so "import Syntax" / "import Eval" can be found inside each folder.
+cradle:
+  multi:
+    - path: "./StarSigned"
+      config:
+        cradle:
+          direct:
+            arguments: ["-iStarSigned"]
+    - path: "./language project"
+      config:
+        cradle:
+          direct:
+            arguments: ["-ilanguage project"]
